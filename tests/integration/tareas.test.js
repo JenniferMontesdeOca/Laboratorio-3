@@ -1,3 +1,4 @@
+// tests/integration/tareas.test.js
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
@@ -21,88 +22,91 @@ afterEach(async () => {
   await Tarea.deleteMany();
 });
 
-describe('EJEMPLOS PRACTICOS DE PRUEBAS DE INTEGRACION', () => {
+// EJERCICIO 1: Implementar la prueba para crear una tarea
+test('PUT /api/tareas/:id - actualizar tarea', async () => {
+  // 1) Crear una tarea
+  const tarea = await Tarea.create({ title: 'Tarea original', completed: false });
 
-  // EJERCICIO 1: Implementar la prueba para crear una tarea
-  test('TODO: POST /api/tareas crea una tarea', async () => {
-    // PISTA:
-    // 1. Define el objeto `nuevaTarea` con el `title`.
-    const newTask = {
-        title: 'Tarea de prueba'
-    };
-    // 2. Haz una petición `POST` usando `supertest`.
-    const res = await request(app)
+  // 2) Hacer PUT con datos actualizados
+  const res = await request(app)
+    .put(`/api/tareas/${tarea._id}`)
+    .send({ title: 'Tarea actualizada', completed: true });
+
+  // 3) Verificar respuesta y BD
+  expect(res.statusCode).toBe(200);
+  expect(res.body.title).toBe('Tarea actualizada');
+  expect(res.body.completed).toBe(true);
+
+  const enBD = await Tarea.findById(tarea._id);
+  expect(enBD.title).toBe('Tarea actualizada');
+  expect(enBD.completed).toBe(true);
+});
+
+
+// EJERCICIO 2: Implementar la prueba para obtener todas las tareas
+test('DELETE /api/tareas/:id - eliminar tarea', async () => {
+  // 1) Crear una tarea
+  const tarea = await Tarea.create({ title: 'Para eliminar' });
+
+  // 2) Hacer DELETE
+  const resDel = await request(app).delete(`/api/tareas/${tarea._id}`);
+
+  // 3) Verificar que se eliminó (404 en GET)
+  expect(resDel.statusCode).toBe(200);
+  expect(resDel.body.message).toMatch(/eliminada/i);
+
+  const resGet = await request(app).get(`/api/tareas/${tarea._id}`);
+  expect(resGet.statusCode).toBe(404);
+});
+
+
+// EJERCICIO 3: Implementar la prueba para obtener una tarea específica
+test('POST /api/tareas con title vacío debe fallar', async () => {
+  const res = await request(app)
     .post('/api/tareas')
-    .send(newTask);
-    // 3. Verifica el `statusCode` de la respuesta (debe ser 201).
-    expect(res.statusCode).toBe(201);
-    // 4. Asegúrate de que el cuerpo de la respuesta contenga el título y un `_id`.
-    expect(res.body._id).toBeDefined();
-    expect(res.body.title).toBe(newTask.title);
-    expect(res.body.title).toBe('Tarea de prueba');
+    .send({ title: '' });
 
-    const tareaInDB = await Tarea.find();
-    console.log("👨🏻‍💻 Revisión de datos creados en la prueba",tareaInDB);
-  });
+  expect(res.statusCode).toBe(400);
+  expect(res.body.error).toMatch(/title/i);
+});
 
-  // EJERCICIO 2: Implementar la prueba para obtener todas las tareas
-  test('TODO: GET /api/tareas devuelve todas las tareas', async () => {
-    // PISTA:
-    // 1. Crea varias tareas directamente en la base de datos usando `Tarea.create()`.
-    await Tarea.create({ title: 'Tarea 1'});
-    await Tarea.create({ title: 'Tarea finalizada', completed: true });
-    
-    // 2. Haz una petición `GET` a la API.
-    const res = await request(app)
-    .get('/api/tareas');
-    // 3. Verifica el `statusCode` (200) y que el array devuelto tenga la longitud correcta.
-    expect(res.statusCode).toBe(200);
-    expect(res.body.length).toBe(2);
-    expect(res.body).toHaveLength(2);
-    // 4. Asegúrate de que los títulos de las tareas en la respuesta coincidan con los que creaste.
-    expect(res.body[0].title).toBe('Tarea 1');
-    expect(res.body[1].title).toBe('Tarea finalizada');
 
-    const TareaInDB = await Tarea.find();
-    console.log("👨🏻‍💻 GET - Revisión de datos en la BD antes de la prueba",TareaInDB);
-  });
+// EJERCICIO 4: Implementar la prueba para un ID inexistente
+test('GET /api/tareas debe devolver tareas ordenadas por fecha', async () => {
+  // La API ordena DESC por createdAt
+  await Tarea.create({ title: 'Primera' });
+  await new Promise(r => setTimeout(r, 40));
+  await Tarea.create({ title: 'Segunda' });
+  await new Promise(r => setTimeout(r, 40));
+  await Tarea.create({ title: 'Tercera' });
 
-  // EJERCICIO 3: Implementar la prueba para obtener una tarea específica
-  test('TODO: GET /api/tareas/:id devuelve una tarea específica', async () => {
-    // PISTA:
-    // 1. Crea una tarea en la base de datos para obtener su `_id`.
-    // 2. Haz una petición `GET` a la ruta dinámica `/api/tareas/:id`.
-    // 3. Verifica el `statusCode` (200) y que el `title` de la respuesta coincida con el de la tarea que creaste.
-    
-    expect(true).toBe(true); // Placeholder - ¡reemplazar!
-  });
+  const res = await request(app).get('/api/tareas');
 
-  // ✅ EJERCICIO 4: Implementar la prueba para un ID inexistente
-  test('TODO: GET /api/tareas/:id devuelve 404 para un ID inexistente', async () => {
-    // PISTA:
-    // 1. Crea un ID válido pero que no exista en la base de datos (por ejemplo, `new mongoose.Types.ObjectId()`).
-    // 2. Haz una petición `GET` a la API con este ID.
-    // 3. Verifica que la respuesta tenga un `statusCode` de 404.
-    
-    expect(true).toBe(true); // Placeholder - ¡reemplazar!
-  });
+  expect(res.statusCode).toBe(200);
+  const titles = res.body.map(t => t.title);
+  expect(titles).toEqual(['Tercera', 'Segunda', 'Primera']);
+});
 
-  // EJERCICIO 5: Implementar la prueba para un campo requerido
-  test('TODO: POST /api/tareas valida campos requeridos', async () => {
-    // PISTA:
-    // 1. Haz una petición `POST` con un objeto vacío o sin el campo `title`.
-    // 2. Verifica el `statusCode` de error y que el cuerpo de la respuesta contenga un mensaje de validación.
-    
-    expect(true).toBe(true); // Placeholder - ¡reemplazar!
-  });
 
-  // EJERCICIO 6: Implementar la prueba para una lista vacía
-  test('TODO: GET /api/tareas devuelve un array vacío cuando no hay tareas', async () => {
-    // PISTA:
-    // 1. Asegúrate de que no haya tareas en la base de datos (`afterEach` se encarga de esto).
-    // 2. Haz una petición `GET`.
-    // 3. Verifica que la respuesta tenga un `statusCode` de 200 y que el cuerpo sea un array vacío.
-    
-    expect(true).toBe(true); // Placeholder - ¡reemplazar!
-  });
+// EJERCICIO 5: Implementar la prueba para un campo requerido
+test('GET /api/tareas/:id con ID inválido debe devolver 500', async () => {
+  const res = await request(app).get('/api/tareas/123'); // no es ObjectId válido
+  expect(res.statusCode).toBe(500); // tu router captura y responde 500
+  expect(res.body.error).toBeDefined();
+});
+
+
+// EJERCICIO 6: Implementar la prueba para una lista vacía
+test('GET /api/tareas devuelve un array vacío cuando no hay tareas', async () => {
+  // 1️ Asegurarte de que no haya tareas (afterEach ya limpia la BD)
+  const tareasEnBD = await Tarea.find();
+  expect(tareasEnBD.length).toBe(0);
+
+  // 2️ Hacer una petición GET
+  const res = await request(app).get('/api/tareas');
+
+  // 3️ Verificar status y cuerpo
+  expect(res.statusCode).toBe(200);
+  expect(Array.isArray(res.body)).toBe(true);
+  expect(res.body).toHaveLength(0);
 });
